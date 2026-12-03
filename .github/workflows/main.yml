@@ -1,0 +1,53 @@
+name: 🚀 SSH VPS Session
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: '⏱️ مدة الجلسة بالدقائق (الحد الأقصى 360)'
+        required: true
+        default: '360'
+
+jobs:
+  ssh-session:
+    name: 🖥️ VPS Deployment
+    runs-on: ubuntu-latest
+    # الحل هنا: تحويل النص لرقم باستخدام fromJSON
+    timeout-minutes: ${{ fromJSON(github.event.inputs.duration) }}
+
+    steps:
+      - name: ⚙️ System Update & Dependencies
+        run: |
+          echo "::group::Updating system packages"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq openssh-server tmux curl wget
+          echo "::endgroup::"
+          echo "✅ Dependencies installed."
+
+      - name: 🛠️ Configure SSH Server
+        run: |
+          echo "::group::Configuring SSH"
+          sudo mkdir -p /run/sshd
+          sudo sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin yes/' /etc/ssh/sshd_config
+          sudo sed -i 's/#PasswordAuthentication yes/PasswordAuthentication yes/' /etc/ssh/sshd_config
+          sudo sed -i 's/PasswordAuthentication no/PasswordAuthentication yes/' /etc/ssh/sshd_config
+          
+          echo "root:Root@2026!!" | sudo chpasswd
+          
+          sudo service ssh restart
+          echo "::endgroup::"
+          echo "✅ SSH configured with root login."
+
+      - name: 🌐 Start Stable Tunnel (tmate)
+        uses: mxschmitt/action-tmate@v3
+        with:
+          limit-access-to-actor: false
+          timeout-minutes: ${{ fromJSON(github.event.inputs.duration) }}
+          
+      - name: 🧹 Cleanup (Optional)
+        if: always()
+        run: |
+          echo "::group::Session Cleanup"
+          echo "⏹️ Session ended. Cleaning up..."
+          sudo pkill -f sshd || true
+          echo "::endgroup::"
